@@ -57,7 +57,7 @@ class Parsing(unittest.TestCase):
         self.assertEqual(registry.number(registry.parse(data.encode('utf-16'))['abc']['test']), 513)
 
 
-@unittest.skipUnless(registry.find_reged(), '需要 reged')
+@unittest.skipUnless(registry.find_reged(), 'reged required')
 class Integration(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -135,7 +135,7 @@ class Integration(unittest.TestCase):
     def test_guards(self):
         (self.mount / 'hiberfil.sys').write_bytes(b'hibr' + bytes(4092))
         original = self.hive.read_bytes()
-        with self.assertRaisesRegex(Error, '休眠'):
+        with self.assertRaisesRegex(Error, 'hibernation'):
             self.cli('sync', D, '--to', 'windows')
         self.cli('sync', D, '--to', 'linux', '--dry-run')
         self.assertFalse(self.home.exists())
@@ -156,7 +156,7 @@ class Integration(unittest.TestCase):
         backup, = (self.home / 'backups').iterdir()
         before = self.hive.read_bytes()
         (self.mount / 'hiberfil.sys').write_bytes(b'hibr' + bytes(4092))
-        with self.assertRaisesRegex(Error, '休眠'):
+        with self.assertRaisesRegex(Error, 'hibernation'):
             self.cli('restore', backup.name)
         self.assertEqual(before, self.hive.read_bytes())
 
@@ -253,7 +253,7 @@ class Integration(unittest.TestCase):
         def discard_import(folder, *args, importing=False):
             if not importing:
                 real(folder, *args)
-        with patch.object(registry, 'invoke', discard_import), self.assertRaisesRegex(Error, '回读'):
+        with patch.object(registry, 'invoke', discard_import), self.assertRaisesRegex(Error, 'verification'):
             self.cli('sync', D, '--to', 'windows')
         self.assertEqual(original, self.hive.read_bytes())
         self.assertFalse(self.home.exists())
@@ -292,7 +292,7 @@ class Integration(unittest.TestCase):
         run(opts, storage.Store(self.mount, self.blue, self.home), self.root, rows)
         devices = {row.address: row for row in rows}
         self.assertEqual(devices[old].status, 'history')
-        with self.assertRaisesRegex(Error, '先同步'):
+        with self.assertRaisesRegex(Error, 'Sync the new'):
             self.cli('cleanup', old)
         self.assertEqual(devices[other].status, 'linux-only')
         row = devices[new]
@@ -317,7 +317,7 @@ class Integration(unittest.TestCase):
         self.assertEqual(second.read_text(), sample)
         self.assertIn('synced', self.cli('list', new))
         backup, = (self.home / 'backups').iterdir()
-        with self.assertRaisesRegex(Error, '休眠'):
+        with self.assertRaisesRegex(Error, 'hibernation'):
             self.cli('cleanup', old)
         (self.mount / 'hiberfil.sys').unlink()
         self.cli('cleanup', old, '--dry-run')
@@ -361,14 +361,14 @@ class Integration(unittest.TestCase):
 
     @patch('dualsync.service.run', side_effect=FileNotFoundError)
     def test_restart_failure_preserves_commit(self, systemctl):
-        with self.assertRaisesRegex(Error, '已写入，重启失败'):
+        with self.assertRaisesRegex(Error, 'Restart failed'):
             self.execute_cli('sync', D, '--to', 'linux')
         self.assertIn(TWO, self.info.read_text())
 
     @patch('dualsync.service.run')
     def test_restart_detects_cached_keys(self, systemctl):
         systemctl.side_effect = lambda *a, **kw: self.info.write_text(CLASSIC)
-        with self.assertRaisesRegex(Error, '重启后配对记录有变化'):
+        with self.assertRaisesRegex(Error, 'Pairing changed after restart'):
             self.execute_cli('sync', D, '--to', 'linux')
 
     def test_cleanup_linux_only(self):
@@ -422,7 +422,7 @@ class Integration(unittest.TestCase):
         for raw in (b'', b'[ConnectionParameters]\nMinInterval=6\n', b'[General]\nTrusted=true\n'):
             old.write_bytes(raw)
             self.assertNotIn(OLD, self.cli('list'))
-            self.assertIn('没有配对密钥', self.cli('list', OLD, '-v'))
+            self.assertIn('no pairing key', self.cli('list', OLD, '-v'))
             with patch('dualsync.service.run'):
                 service.restart(storage.Store(self.mount, self.blue, self.home), {f'{A}/{OLD}/info': None})
         for raw in (b'[LinkKey]\nKey=broken', b'[LongTermKey]', b'[UnknownKey]', b'bad ini'):

@@ -29,7 +29,7 @@ def windows_mount(explicit=None, *, mountinfo=Path('/proc/self/mountinfo')):
         with mountinfo.open(encoding='utf-8', errors='surrogateescape') as stream:
             mounts = sorted(set(mountpoints(stream)))
     except OSError:
-        raise Error('无法读取挂载表，请用 --win-mount 指定 Windows 分区') from None
+        raise Error('Cannot read mount table. Specify --win-mount') from None
 
     candidates = []
     for mount in mounts:
@@ -40,10 +40,10 @@ def windows_mount(explicit=None, *, mountinfo=Path('/proc/self/mountinfo')):
         except (FileNotFoundError, NotADirectoryError):
             continue
         except (OSError, RuntimeError):
-            raise Error(f'无法检查 {str(mount)!r}，请用 --win-mount 指定目标') from None
+            raise Error(f'Cannot check {str(mount)!r}. Specify --win-mount') from None
 
-    require(candidates, '未找到已挂载的 Windows 系统分区，请检查挂载和 BitLocker，'
-                        '或用 --win-mount 指定路径')
-    require(len(candidates) == 1, '发现多个 Windows 系统分区，请用 --win-mount 指定其中一个：'
-            + '、'.join(repr(str(p)) for p in candidates))
+    require(candidates, 'No mounted Windows volume found. Check BitLocker and mounts '
+                        'or specify --win-mount')
+    require(len(candidates) == 1, 'Multiple installations found. Choose one with --win-mount  '
+            + ', '.join(repr(str(p)) for p in candidates))
     return candidates[0]

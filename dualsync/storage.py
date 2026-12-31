@@ -24,11 +24,11 @@ def digest(raw):
 
 
 def clean(raw):
-    require(len(raw) >= 4096 and raw[:4] == b'regf', '无效 SYSTEM hive，检查分区或 BitLocker')
+    require(len(raw) >= 4096 and raw[:4] == b'regf', 'Invalid SYSTEM hive. Check the volume and BitLocker')
     checksum = reduce(xor, struct.unpack_from('<127I', raw))
     checksum = {0: 1, 0xffffffff: 0xfffffffe}.get(checksum, checksum)
-    require(checksum == int.from_bytes(raw[508:512], 'little'), 'SYSTEM 头校验失败')
-    require(raw[4:8] == raw[8:12], 'SYSTEM hive 未正常关闭，请在 Windows 完整关机')
+    require(checksum == int.from_bytes(raw[508:512], 'little'), 'SYSTEM header checksum mismatch')
+    require(raw[4:8] == raw[8:12], 'Dirty SYSTEM hive. Shut down Windows fully')
 
 
 def syncdir(folder):
@@ -64,7 +64,7 @@ def atomic(path, raw):
 
 
 def read(path):
-    require(not path.is_symlink(), '拒绝符号链接')
+    require(not path.is_symlink(), 'Symbolic links are not supported')
     try:
         return path.read_bytes()
     except FileNotFoundError:
@@ -76,7 +76,7 @@ class Store:
         self.mount, self.blue, self.home = mount, blue, home
         self.hive = mount / SYSTEM
         require(self.hive.resolve() == self.hive and self.hive.is_file(),
-                '找不到 SYSTEM，检查 Windows 挂载点、访问权限和 BitLocker')
+                'SYSTEM not found. Check Windows mount, permissions and BitLocker')
         self.state = home / 'state.json'
         self.original = {'SYSTEM': read(self.hive), 'state': read(self.state)}
         clean(self.original['SYSTEM'])
@@ -86,14 +86,14 @@ class Store:
             if not MAC.fullmatch(adapter.name) or not adapter.is_dir():
                 continue
             a = mac(adapter.name)
-            require(adapter.name == a and not adapter.is_symlink(), '非标准适配器目录')
+            require(adapter.name == a and not adapter.is_symlink(), 'Invalid adapter directory')
             self.adapters.add(a)
             for entry in adapter.iterdir():
                 if not MAC.fullmatch(entry.name):
                     continue
                 d = mac(entry.name)
                 name = f'{a}/{d}/info'
-                require(entry.name == d, '非标准设备目录')
+                require(entry.name == d, 'Invalid device directory')
                 raw = read(self.path(name))
                 if raw is not None:
                     self.original[name] = raw
@@ -105,27 +105,27 @@ class Store:
         if name == 'state':
             return self.state
         a, d, leaf = name.split('/')
-        require(a == mac(a) and d == mac(d) and leaf == 'info', '非法备份路径')
+        require(a == mac(a) and d == mac(d) and leaf == 'info', 'Invalid backup path')
         path = self.blue / name
-        require(path.resolve() == path, '拒绝符号链接')
+        require(path.resolve() == path, 'Symbolic links are not supported')
         return path
 
     def guard(self, *, writing_windows):
-        require(read(self.hive) == self.original['SYSTEM'], 'SYSTEM 已变化，请重试')
+        require(read(self.hive) == self.original['SYSTEM'], 'SYSTEM changed. Try again')
         if not writing_windows:
             return
         hiber = next((p for p in self.mount.iterdir() if p.name.lower() == 'hiberfil.sys'), None)
         if hiber:
-            require(hiber.is_file() and not hiber.is_symlink(), '无法验证休眠状态')
+            require(hiber.is_file() and not hiber.is_symlink(), 'Cannot determine hibernation status')
             with hiber.open('rb') as stream:
                 header = stream.read(4096)
             require(len(header) == 4096 and not any(header),
-                    '可能处于休眠或快速启动状态，请关闭休眠并完整关机')
+                    'Possible hibernation or Fast Startup. Shut down Windows fully')
 
     def snapshot(self, names, moves=()):
         folder = self.home / 'backups' / (now().replace(':', '-') + '-' + uuid.uuid4().hex[:8])
         folder.mkdir(parents=True, mode=0o700)
-        print('备份含敏感密钥，请妥善保管并及时删除', folder, flush=True)
+        print('Backup contains sensitive keys. Protect it and delete when no longer needed', folder, flush=True)
         sums = {}
         for name in set(names) | set(self.original):
             raw = self.original.get(name)
@@ -138,15 +138,15 @@ class Store:
         return folder
 
     def restore(self, ident):
-        require(Path(ident).name == ident and ident not in ('', '.', '..'), '请输入备份目录名')
+        require(Path(ident).name == ident and ident not in ('', '.', '..'), 'Specify the backup directory name')
         folder = self.home / 'backups' / ident
         meta = json.loads((folder / 'manifest.json').read_bytes())
-        require(meta['mount'] == str(self.mount), 'Windows 挂载路径不同')
+        require(meta['mount'] == str(self.mount), 'Windows mount differs from the backup')
         changes = {}
         for name, checksum in meta['files'].items():
             self.path(name)
             raw = read(folder / name)
-            require((digest(raw) if raw is not None else None) == checksum, '备份损坏')
+            require((digest(raw) if raw is not None else None) == checksum, 'Damaged backup')
             if name in meta['restore'] and raw != self.original.get(name):
                 changes[name] = raw
         moves = []
@@ -162,26 +162,26 @@ class Store:
         self.guard(writing_windows='SYSTEM' in changes)
         if 'SYSTEM' in changes:
             clean(changes['SYSTEM'])
-            require(not os.statvfs(self.mount).f_flag & os.ST_RDONLY, 'Windows 分区只读')
+            require(not os.statvfs(self.mount).f_flag & os.ST_RDONLY, 'Windows volume is read-only')
         dirs = []
         for old, new in moves:
             src, dst = self.path(old).parent, self.path(new).parent
-            require(src.parent == dst.parent and src.is_dir() and not dst.exists(), '地址目录冲突')
+            require(src.parent == dst.parent and src.is_dir() and not dst.exists(), 'Address directory conflict')
             dirs.append((src, dst))
         touched = set(changes)
         for old, new in moves:
             touched.update([old, new])
         for name in touched.union(verify):
-            require(read(self.path(name)) == self.original.get(name), '数据已变化，请重试')
+            require(read(self.path(name)) == self.original.get(name), 'Data changed. Try again')
         if dry:
-            print('dry-run', *(sorted(touched) if verbose else ['未写入']))
+            print('dry-run', *(sorted(touched) if verbose else ['No changes written']))
             return
         backup = self.snapshot(touched, moves)
         undo = []
         try:
             self.guard(writing_windows='SYSTEM' in changes)
             for name in touched.union(verify):
-                require(read(self.path(name)) == self.original.get(name), '备份期间数据变化')
+                require(read(self.path(name)) == self.original.get(name), 'Data changed during backup')
             for src, dst in dirs:
                 src.rename(dst)
                 undo.append((dst, src))
@@ -196,7 +196,7 @@ class Store:
                 atomic(path, raw)
             expected = {name: changes.get(name) for name in touched if name.endswith('/info')}
             for name, raw in expected.items():
-                require(read(self.path(name)) == raw, '蓝牙配对文件回读失败')
+                require(read(self.path(name)) == raw, 'Pairing file verification failed')
         except BaseException:
             failed = False
             for path, prev in reversed(undo):
@@ -210,7 +210,7 @@ class Store:
                 except OSError:
                     failed = True
             if failed:
-                raise Error(f'回滚不完整，请立即从 {backup} 恢复') from None
+                raise Error(f'Rollback incomplete. Restore immediately from {backup}') from None
             raise
         for name, raw in changes.items():
             if raw is None and name.endswith('/info'):

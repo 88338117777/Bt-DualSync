@@ -14,10 +14,10 @@ except ImportError:
 
 
 LABELS = {
-    'rotation': '新地址', 'history': '旧地址',
-    'synced': '已同步', 'unbased': '待选择', 'conflict': '冲突',
-    'windows-only': '仅 Windows', 'linux-only': '仅 Linux',
-    'unsupported': '不支持', 'linux -> windows': '→ Windows',
+    'rotation': 'New MAC', 'history': 'Old MAC',
+    'synced': 'Synced', 'unbased': 'Choose', 'conflict': 'Conflict',
+    'windows-only': 'Windows only', 'linux-only': 'Linux only',
+    'unsupported': 'Unsupported', 'linux -> windows': '→ Windows',
     'windows -> linux': '→ Linux',
 }
 
@@ -89,7 +89,7 @@ class Device:
                 if item:
                     print(' ', item)
             for address in self.candidates:
-                print('  Linux 候选 --from-mac', address)
+                print('  Linux candidate --from-mac', address)
 
 
 def cleanup_options(args, row, dry):
@@ -100,7 +100,7 @@ def cleanup_options(args, row, dry):
 
 
 def action(target):
-    return {None: '记录同步基准', 'windows': 'Linux → Windows', 'linux': 'Windows → Linux'}[target]
+    return {None: 'Save baseline', 'windows': 'Linux → Windows', 'linux': 'Windows → Linux'}[target]
 
 
 def sync_options(args, row, target, dry):
@@ -150,7 +150,7 @@ def screen(win, args, execute):
             win.addstr(y, x, fit(clean(text), space), style)
 
     if win.getmaxyx()[0] >= 3 and win.getmaxyx()[1] >= 32:
-        win.addstr(1, 2, '◆  Bt-DualSync   读取中…', accent)
+        win.addstr(1, 2, '◆  Bt-DualSync   Loading…', accent)
         win.refresh()
     load()
     while True:
@@ -158,7 +158,7 @@ def screen(win, args, execute):
         height, cols = win.getmaxyx()
         width = min(cols, 112)
         if height < 16 or width < 54:
-            draw(0, 0, '请放大终端至 54 × 16   q 退出', warn)
+            draw(0, 0, 'Resize to 54 × 16   q Quit', warn)
             if win.getch() == ord('q'):
                 return
             continue
@@ -166,16 +166,16 @@ def screen(win, args, execute):
         row = rows[index] if rows else None
         synced = sum(r.status == 'synced' for r in rows)
         draw(1, 2, '◆  Bt-DualSync', accent | bold)
-        draw(1, 19, '配对同步' if editable else '只读查看', dim)
-        draw(1, width-22, f'{synced} / {len(rows)} 已同步', ok)
+        draw(1, 19, 'Pairing' if editable else 'Read only', dim)
+        draw(1, width-22, f'{synced} / {len(rows)} synced', ok)
         draw(2, 2, '─' * (width-5), accent)
-        draw(3, 5, '设备', dim)
+        draw(3, 5, 'Device', dim)
         wide = width >= 70
         status_x = width - (34 if wide else 30)
         name_width = status_x - (17 if wide else 7)
         if wide:
-            draw(3, status_x-10, '类型', dim)
-        draw(3, status_x, '状态', dim)
+            draw(3, status_x-10, 'Type', dim)
+        draw(3, status_x, 'Status', dim)
         draw(3, width-18, 'Linux', dim)
         draw(3, width-10, 'Windows', dim)
         count = height - 12
@@ -197,56 +197,56 @@ def screen(win, args, execute):
             tone = ok if item.status == 'synced' else dim if item.why else warn
             draw(y, status_x, LABELS[item.status], style or tone)
         if not row:
-            draw(5, 5, '没有找到配对设备', dim)
+            draw(5, 5, 'No paired devices found', dim)
         panel = min(height-8, 5+len(rows))
         draw(panel, 2, '─' * (width-5), dim)
-        hints = '↑↓ 选择   i 详情   r 刷新   q 退出'
+        hints = '↑↓ Select   i Details   r Refresh   q Quit'
         if row:
             show_adapter = detail or phase != 'browse'
-            draw(panel+1, 3, row.address + ('  ·  适配器 ' + row.adapter if show_adapter else ''), dim)
+            draw(panel+1, 3, row.address + ('  ·  Adapter ' + row.adapter if show_adapter else ''), dim)
             if phase == 'browse':
                 if editable and row.replacement:
-                    hints = '↑↓ 选择   d 清理旧地址   i 详情   q 退出'
+                    hints = '↑↓ Select   d Clean up   i Details   q Quit'
                 if editable and row.targets:
-                    hints = '↑↓ 选择   ↵ 预览   i 详情   r 刷新   q 退出'
+                    hints = '↑↓ Select  ↵ Preview  i Info  r Refresh  q Quit'
                 if detail:
-                    draw(panel+2, 3, '差异  ' + (row.diff or '无'), accent)
+                    draw(panel+2, 3, 'Changes   ' + (row.diff or 'None'), accent)
                     draw(panel+3, 3, row.why or row.seen, warn if row.why else dim)
                     if row.candidates:
                         draw(panel+4, 3, '--from-mac  ' + '  '.join(row.candidates), dim)
                     elif args.win_mount:
                         draw(panel+4, 3, f'Windows  {args.win_mount}', dim)
                 else:
-                    summary = row.why or ('差异  ' + row.diff if row.diff else '两侧配对信息一致')
+                    summary = row.why or ('Changes   ' + row.diff if row.diff else 'Pairing records match')
                     if row.candidates and not row.why:
                         summary = row.migration()
                     draw(panel+2, 3, summary, warn if row.why else normal)
             elif phase == 'cleanup':
                 sides = ' + '.join(s for s, mark in zip(('Linux', 'Windows'), row.bindings) if mark == '✓')
-                draw(panel+2, 3, f'删除 {sides} 旧配对  {row.address}', warn)
-                draw(panel+3, 3, '保留  ' + row.replacement, ok)
-                note = '将先备份再写入 SYSTEM'
+                draw(panel+2, 3, f'Remove {sides} pairing  {row.address}', warn)
+                draw(panel+3, 3, 'Keep   ' + row.replacement, ok)
+                note = 'Back up before writing SYSTEM'
                 if row.bindings[0] == '✓':
-                    note = '备份后清理，请手动重启蓝牙' if args.no_restart else '将先备份，重启蓝牙'
+                    note = 'Back up, remove, then restart Bluetooth manually' if args.no_restart else 'Back up, remove and restart Bluetooth'
                 draw(panel+4, 3, note, dim)
-                hints = '仅预览   Esc 返回' if args.dry_run else 'y 确认删除   Esc 取消'
+                hints = 'Preview only   Esc Back' if args.dry_run else 'y Delete   Esc Cancel'
             elif phase == 'choose':
-                draw(panel+2, 3, '选择方向，使用最近配对的一侧作为来源', warn)
+                draw(panel+2, 3, 'Choose the OS you paired with most recently', warn)
                 for i, target in enumerate(row.targets):
                     draw(panel+3, 3+i*23, '  '+action(target)+'  ', active if choice == i else normal)
-                hints = '← → 方向   ↵ 预览   Esc 返回'
+                hints = '← → Direction   ↵ Preview   Esc Back'
             else:
                 if row.candidates:
                     draw(panel+1, 3, row.migration(), warn)
-                draw(panel+2, 3, '预览   ' + action(row.targets[choice]), accent | bold)
-                message = '将先备份，备份含敏感密钥'
+                draw(panel+2, 3, 'Preview   ' + action(row.targets[choice]), accent | bold)
+                message = 'Backups contain sensitive keys'
                 if row.targets[choice] == 'linux':
-                    message = ('备份后写入，请手动重启蓝牙' if args.no_restart else
-                               '备份后写入并重启蓝牙，设备会短暂断开')
-                draw(panel+3, 3, '仅预览，未写入' if args.dry_run else message, warn)
+                    message = ('Back up and save. Restart Bluetooth manually' if args.no_restart else
+                               'Bluetooth will disconnect briefly after backup')
+                draw(panel+3, 3, 'Preview only. No changes' if args.dry_run else message, warn)
                 if args.win_mount:
                     draw(panel+4, 3, f'Windows  {args.win_mount}', dim)
-                hints = 'Esc 返回' if args.dry_run else 'y 确认写入   Esc 取消'
+                hints = 'Esc Back' if args.dry_run else 'y Confirm   Esc Cancel'
         draw(panel+5, 3, notice, warn)
         draw(panel+6, 3, hints, accent)
         key = win.getch()
@@ -290,22 +290,22 @@ def screen(win, args, execute):
                 opts = (cleanup_options(args, row, False) if cleaning else
                         sync_options(args, row, row.targets[choice], False))
                 phase = 'browse'
-                draw(panel+5, 3, '正在备份并写入…', warn)
+                draw(panel+5, 3, 'Backing up and saving…', warn)
                 win.refresh()
                 with contextlib.redirect_stdout(io.StringIO()):
                     restarted = execute(opts)
-                notice = '旧配对已清理' if cleaning else '已完成'
+                notice = 'Old pairing removed' if cleaning else 'Done'
                 if restarted:
-                    notice += '，蓝牙已重启'
+                    notice += '. Bluetooth restarted'
                 elif args.no_restart and (opts.to == 'linux' or cleaning and row.bindings[0] == '✓'):
-                    notice += '，请手动重启蓝牙'
+                    notice += '. Restart Bluetooth manually'
                 load()
         except (Error, OSError) as exc:
             if isinstance(exc, ApplyError):
                 load()
-            if isinstance(exc, Error) and '回滚不完整' in str(exc):
+            if isinstance(exc, Error) and 'Rollback incomplete' in str(exc):
                 raise
-            notice = str(exc) if isinstance(exc, Error) else exc.strerror or '读写失败'
+            notice = str(exc) if isinstance(exc, Error) else exc.strerror or 'Read or write failed'
             phase = 'browse'
 
 
@@ -313,4 +313,4 @@ def open_screen(args, execute):
     try:
         curses.wrapper(screen, args, execute)
     except curses.error:
-        raise Error('终端不支持交互界面，可加 --non-interactive') from None
+        raise Error('Unsupported terminal. Try --non-interactive') from None

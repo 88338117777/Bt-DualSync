@@ -41,7 +41,7 @@ class WindowsMount(unittest.TestCase):
         path = self.add('data', system=False)
         (path / SYSTEM).parent.mkdir(parents=True)
         (path / SYSTEM).symlink_to(self.table)
-        with self.assertRaisesRegex(Error, '未找到'):
+        with self.assertRaisesRegex(Error, 'No mounted'):
             windows_mount(mountinfo=self.table)
 
     def test_manual_override(self):

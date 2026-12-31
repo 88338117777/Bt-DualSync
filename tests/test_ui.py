@@ -50,6 +50,8 @@ class ScreenTests(unittest.TestCase):
                 patch.object(ui.curses, 'set_escdelay'), patch.object(ui.curses, 'curs_set'):
             ui.screen(win, args, execute)
         self.assertNotIn('secret', ''.join(win.text))
+        for label in ('Device', 'Status', 'Choose'):
+            self.assertIn(label, win.text)
         self.assertIn('Linux', win.text)
         self.assertIn('Windows', win.text)
         self.assertIn('✓', win.text)

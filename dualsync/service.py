@@ -15,14 +15,14 @@ def restart(store, expected):
         run(['systemctl', 'restart', 'bluetooth.service'], check=True, timeout=30,
             stdin=DEVNULL, stdout=DEVNULL, stderr=DEVNULL)
     except (OSError, SubprocessError):
-        raise ApplyError('已写入，重启失败。请执行 sudo systemctl restart bluetooth') from None
+        raise ApplyError('Saved. Restart failed. Run sudo systemctl restart bluetooth') from None
 
     # bluetoothd may flush cached records while shutting down.
     for name, raw in expected.items():
         try:
             actual = read(store.path(name))
         except (OSError, Error):
-            raise ApplyError('蓝牙已重启，无法核对配对文件，请检查备份') from None
+            raise ApplyError('Bluetooth restarted but verification failed. Check the backup') from None
         if actual == raw:
             continue
         if raw is None and actual is not None and linux(actual).metadata_only:
@@ -31,4 +31,4 @@ def restart(store, expected):
             before, after = linux(raw), linux(actual)
             if not before.bad and not after.bad and before.groups == after.groups and before.fields == after.fields:
                 continue
-        raise ApplyError('重启后配对记录有变化，请检查备份并刷新')
+        raise ApplyError('Pairing changed after restart. Check the backup and refresh')

@@ -30,11 +30,11 @@ def parse(raw):
         line = line.strip()
         if line.startswith('[') and line.endswith(']'):
             section = line[1:-1].lower()
-            require(section not in result, '重复注册表段')
+            require(section not in result, 'Duplicate registry section')
             result[section] = Section(line[1:-1])
         elif section and line.startswith('"'):
             name, sep, value = line[1:].partition('"=')
-            require(sep and name.lower() not in result[section], '异常注册表值')
+            require(sep and name.lower() not in result[section], 'Invalid registry value')
             result[section].names[name.lower()] = name
             result[section][name.lower()] = value
     return result
@@ -63,7 +63,7 @@ def encode(raw, kind='hex'):
 def integer(n, old='dword:'):
     kind = old.split(':')[0].lower()
     if kind == 'dword':
-        require(0 <= n <= 0xffffffff, 'DWORD 超出范围')
+        require(0 <= n <= 0xffffffff, 'DWORD out of range')
         return f'dword:{n:08x}'
     return encode(n.to_bytes(len(binary(old)), 'little'), kind)
 
@@ -75,19 +75,19 @@ def find_reged():
 
 def invoke(folder, *args, importing=False, commands=None):
     executable = find_reged()
-    require(executable, '未找到 reged，请安装 chntpw')
+    require(executable, 'reged not found. Install chntpw')
     try:
         p = subprocess.run([executable, *args], cwd=folder, input=commands,
                            stdin=subprocess.DEVNULL if commands is None else None,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
     except (FileNotFoundError, subprocess.TimeoutExpired):
-        raise Error('请安装 chntpw/reged 或检查超时') from None
+        raise Error('reged unavailable or timed out') from None
     ok = p.returncode == 0
     if commands is not None:
         ok = p.returncode in (0, 2) and b'<SYSTEM> - OK' in p.stdout
     if importing:
         ok = p.returncode in (0, 2) and b'operation SUCCEEDED' in p.stdout
-    require(ok, f'reged 操作失败 (code {p.returncode})')
+    require(ok, f'reged failed (code {p.returncode})')
 
 
 def export(folder, path, optional=False):
@@ -96,14 +96,14 @@ def export(folder, path, optional=False):
     invoke(folder, '-x', 'SYSTEM', ROOT, path, out.name)
     result = parse(out.read_bytes())
     require((ROOT + path).lower() in result or (optional and not result),
-            '无法导出 ' + path)
+            'Cannot export ' + path)
     return result
 
 
 def read(folder):
     select = (ROOT + r'\Select').lower()
     idx = number(export(folder, r'\Select')[select]['current'])
-    require(1 <= idx <= 999, 'ControlSet 编号无效')
+    require(1 <= idx <= 999, 'Invalid ControlSet number')
     path = rf'\ControlSet{idx:03}\Services\BTHPORT\Parameters'
     prefix = (ROOT + path).lower()
     keys = export(folder, path + r'\Keys')
@@ -115,7 +115,7 @@ def patch(folder, changes, before):
     lines = ['Windows Registry Editor Version 5.00', '']
     allocate = False
     for section, values in changes.items():
-        require(section.startswith(ROOT.lower() + '\\'), '非法注册表路径')
+        require(section.startswith(ROOT.lower() + '\\'), 'Invalid registry path')
         parent = section.rsplit('\\', 1)[0]
         actual = before[section].path if section in before else before[parent].path + section[len(parent):]
         lines.append('[' + actual + ']')
@@ -131,7 +131,7 @@ def patch(folder, changes, before):
     expected = {k: v.copy() for k, v in before.items()}
     for section, values in changes.items():
         expected.setdefault(section, {}).update(values)
-    require(read(folder)[1] == expected, 'reged 回读不一致，取消提交')
+    require(read(folder)[1] == expected, 'Registry verification failed. Changes canceled')
 
 
 def remove_ble(folder, section, prefix, keys, devices):
@@ -140,9 +140,9 @@ def remove_ble(folder, section, prefix, keys, devices):
     actual = keys[parent].path[len(ROOT):]
     require(re.fullmatch(r'\\ControlSet\d{3}\\Services\\BTHPORT\\Parameters\\Keys\\[0-9a-f]{12}',
                          actual, re.I) and re.fullmatch('[0-9a-f]{12}', leaf)
-            and not any(k.startswith(section + '\\') for k in keys), '非标准 BLE 子键，取消清理')
+            and not any(k.startswith(section + '\\') for k in keys), 'Unexpected BLE subkey. Cleanup canceled')
     commands = f'cd {actual}\nrdel {leaf}\nq\n'.encode('ascii')
     invoke(folder, '-C', '-E', '-e', 'SYSTEM', commands=commands)
     expected = keys.copy()
     del expected[section]
-    require(read(folder) == (prefix, expected, devices), '清理回读不一致，取消提交')
+    require(read(folder) == (prefix, expected, devices), 'Cleanup verification failed. Changes canceled')

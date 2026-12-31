@@ -197,7 +197,7 @@ def bluewrite(src, dst, signature):
         c[section].update({k: str(v) for k, v in values.items()})
 
     if 'LinkKey' in f:
-        require('LinkKey' in c, '缺少 BlueZ LinkKey 类型，请先在 Linux 配对')
+        require('LinkKey' in c, 'Missing BlueZ key type. Pair in Linux first')
         update('LinkKey', Key=f['LinkKey'])
     if 'LTK' in f:
         update('General', AddressType=('public', 'static')[f['AddressType']])
@@ -211,7 +211,7 @@ def bluewrite(src, dst, signature):
     c.write(buf, space_around_delimiters=False)
     raw = buf.getvalue().encode()
     check = linux(raw)
-    require(not check.bad and check.fields == f, 'BlueZ 回读校验失败')
+    require(not check.bad and check.fields == f, 'BlueZ verification failed')
     return raw
 
 
@@ -223,7 +223,7 @@ def winwrite(changes, prefix, keys, a, d, src, dst, reverse, signature):
     if 'LTK' not in f:
         return
     path = dst.path or base + '\\' + compact(d)
-    require(dst.path or path not in keys, 'Windows 地址已被其他 BLE 记录占用')
+    require(dst.path or path not in keys, 'Windows address already in use by another BLE record')
     old = keys.get(path, {})
     auth = number(old.get('authreq', 'dword:00000001'))
     values = {'ltk': encode(bytes.fromhex(f['LTK']))}
