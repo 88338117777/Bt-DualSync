@@ -1,0 +1,40 @@
+name: tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.10', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: sudo apt-get update && sudo apt-get install -y chntpw
+      - run: PATH="$PATH:/usr/sbin" python -m unittest discover -v
+
+  distro:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:24.04', 'ubuntu:26.04', 'debian:12', 'debian:13']
+    container:
+      image: ${{ matrix.image }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      LANG: C.UTF-8
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates python3 chntpw
+      - uses: actions/checkout@v4
+      - name: Check native Python, curses and reged
+        run: |
+          python3 --version
+          python3 -c 'import curses; from dualsync.registry import find_reged; assert find_reged()'
+          python3 -m dualsync --help
+      - run: PATH=/usr/bin:/bin python3 -m unittest discover -v
